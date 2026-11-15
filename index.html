@@ -481,7 +481,18 @@
           chaptersMap.get(t.chapter_id).terms.push(t);
         });
 
-        chaptersMap.forEach((chapter, id) => {
+        // 章番号の数値順に並べ替える（教材データの登録順には依存しない）
+        const getChapterNumber = (chapterName, chapterId) => {
+          const nameMatch = String(chapterName || '').match(/第\s*(\d+)\s*章/);
+          if (nameMatch) return Number(nameMatch[1]);
+          const idMatch = String(chapterId || '').match(/(?:ch|chapter)[_-]?(\d+)/i);
+          return idMatch ? Number(idMatch[1]) : Number.MAX_SAFE_INTEGER;
+        };
+        const sortedChapters = Array.from(chaptersMap.entries()).sort((a, b) =>
+          getChapterNumber(a[1].name, a[0]) - getChapterNumber(b[1].name, b[0])
+        );
+
+        sortedChapters.forEach(([id, chapter]) => {
           const questionCount = chapter.terms.reduce((sum, term) =>
             sum + (Array.isArray(term.questions) ? term.questions.length : 0), 0);
           const opt = document.createElement('option');
