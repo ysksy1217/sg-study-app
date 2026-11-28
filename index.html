@@ -147,7 +147,7 @@
         <h3 id="result-judge" style="margin-bottom: 8px;"></h3>
         <p><strong>【正解】</strong> <span id="result-correct-text"></span></p>
         <div style="margin-top: 8px; font-size: 0.9rem; line-height: 1.5; white-space: pre-wrap;" id="result-explanation"></div>
-        <div style="margin-top:14px;"><strong style="font-size:.92rem;">各選択肢の解説（タップして表示）</strong><div id="choice-explanations" class="choice-explanations"></div></div>
+        <div style="margin-top:14px;"><strong style="font-size:.92rem;">選択肢をタップすると、ここに解説が表示されます</strong><div id="choice-explanation-display" class="choice-explanation-body open" style="margin-top:8px; border:1px solid var(--border); border-radius:8px;">解説を読みたい選択肢（A〜D）をタップしてください。</div></div>
 
         <div class="switch-container">
           <span style="font-size: 0.9rem; font-weight: bold;">次回も出題する</span>
@@ -860,12 +860,14 @@
           btn.appendChild(span);
 
           if (savedResult) {
-            btn.disabled = true;
+            btn.disabled = false;
+            btn.setAttribute('aria-label', labels[idx] + '. 解説を表示：' + choice.text);
             if (choice.id === item.question.correct_choice_id) {
               btn.classList.add('selected-correct');
             } else if (choice.id === savedResult.selectedId && !savedResult.isCorrect) {
               btn.classList.add('selected-wrong');
             }
+            btn.onclick = () => this.showChoiceExplanation(choice, labels[idx]);
           } else {
             btn.onclick = () => this.answerQuestion(choice.id);
           }
@@ -874,18 +876,25 @@
 
         const resultArea = document.getElementById('quiz-result-area');
         resultArea.style.display = savedResult ? 'block' : 'none';
-        if (!savedResult) document.getElementById('choice-explanations').innerHTML = '';
+        const choiceExplanationDisplay = document.getElementById('choice-explanation-display');
+        if (choiceExplanationDisplay) choiceExplanationDisplay.textContent = '解説を読みたい選択肢（A〜D）をタップしてください。';
         if (savedResult) {
           const correctObj = item.choices.find(c => c.id === item.question.correct_choice_id);
           setText('result-judge', savedResult.isCorrect ? '正解！' : '不正解…');
           document.getElementById('result-judge').style.color = savedResult.isCorrect ? 'var(--success)' : 'var(--danger)';
           setText('result-correct-text', correctObj ? correctObj.text : '');
           setText('result-explanation', item.question.explanation || '解説なし');
-          const explanationArea=document.getElementById('choice-explanations'); explanationArea.innerHTML='';
           item.choices.forEach((choice,idx)=>{ const row=document.createElement('div'); row.className='choice-explanation-item'; const toggle=document.createElement('button'); toggle.type='button'; toggle.className='choice-explanation-toggle'; toggle.textContent=`${['A','B','C','D'][idx]}. ${choice.text}`; const body=document.createElement('div'); body.className='choice-explanation-body'; body.textContent=choice.explanation || 'この選択肢の解説は登録されていません。'; toggle.addEventListener('click',()=>body.classList.toggle('open')); row.appendChild(toggle); row.appendChild(body); explanationArea.appendChild(row); });
           document.getElementById('next-quiz-toggle').checked = this.quizTermStateDraft[item.term.id] !== false;
         }
         document.getElementById('result-previous-btn').style.display = this.quizIndex > 0 ? 'block' : 'none';
+      }
+
+      showChoiceExplanation(choice, label) {
+        const display = document.getElementById('choice-explanation-display');
+        if (!display) return;
+        display.textContent = label + '. ' + choice.text + '\n\n' + (choice.explanation || 'この選択肢の解説は登録されていません。');
+        display.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
 
       answerQuestion(selectedId) {
