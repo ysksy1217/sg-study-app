@@ -455,8 +455,8 @@
           if (this.audioContext.state === 'suspended') this.audioContext.resume();
           const ctx=this.audioContext, now=ctx.currentTime, osc=ctx.createOscillator(), gain=ctx.createGain();
           osc.connect(gain); gain.connect(ctx.destination); gain.gain.setValueAtTime(0.0001,now);
-          if (isCorrect) { osc.type='sine'; osc.frequency.setValueAtTime(880,now); osc.frequency.exponentialRampToValueAtTime(1320,now+0.11); gain.gain.exponentialRampToValueAtTime(2.8,now+0.015); gain.gain.exponentialRampToValueAtTime(0.0001,now+0.28); osc.start(now); osc.stop(now+0.29); }
-          else { osc.type='sawtooth'; osc.frequency.setValueAtTime(92,now); osc.frequency.linearRampToValueAtTime(58,now+0.12); osc.frequency.linearRampToValueAtTime(78,now+0.20); osc.frequency.linearRampToValueAtTime(43,now+0.48); gain.gain.exponentialRampToValueAtTime(5.0,now+0.025); gain.gain.setValueAtTime(3.8,now+0.10); gain.gain.setValueAtTime(1.5,now+0.17); gain.gain.setValueAtTime(4.7,now+0.23); gain.gain.setValueAtTime(3.3,now+0.34); gain.gain.exponentialRampToValueAtTime(0.0001,now+0.52); osc.start(now); osc.stop(now+0.53); }
+          if (isCorrect) { osc.type='sine'; osc.frequency.setValueAtTime(880,now); osc.frequency.exponentialRampToValueAtTime(1320,now+0.11); gain.gain.exponentialRampToValueAtTime(5.0,now+0.015); gain.gain.exponentialRampToValueAtTime(0.0001,now+0.28); osc.start(now); osc.stop(now+0.29); }
+          else { osc.type='sawtooth'; osc.frequency.setValueAtTime(190,now); osc.frequency.linearRampToValueAtTime(125,now+0.12); osc.frequency.linearRampToValueAtTime(165,now+0.20); osc.frequency.linearRampToValueAtTime(105,now+0.48); gain.gain.exponentialRampToValueAtTime(5.0,now+0.025); gain.gain.setValueAtTime(3.8,now+0.10); gain.gain.setValueAtTime(1.5,now+0.17); gain.gain.setValueAtTime(4.7,now+0.23); gain.gain.setValueAtTime(3.3,now+0.34); gain.gain.exponentialRampToValueAtTime(0.0001,now+0.52); osc.start(now); osc.stop(now+0.53); }
         } catch(err) { console.warn('Sound playback unavailable:',err); }
       }
 
