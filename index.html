@@ -39,6 +39,12 @@
     .badge-c { background: #e0f2fe; color: #075985; }
     .choice-btn { background-color: #fff; border: 2px solid var(--border); color: var(--text-main); text-align: left; padding: 14px; font-size: 0.95rem; line-height: 1.4; border-radius: 8px; width: 100%; cursor: pointer; display: flex; gap: 10px; align-items: flex-start; }
     .choice-btn:active { background-color: #f1f5f9; }
+    .choice-explanations { display:flex; flex-direction:column; gap:8px; margin-top:12px; }
+    .choice-explanation-item { border:1px solid var(--border); border-radius:8px; overflow:hidden; background:#fff; }
+    .choice-explanation-toggle { width:100%; border:0; background:#f8fafc; color:var(--text-main); padding:12px; text-align:left; font-weight:700; cursor:pointer; }
+    .choice-explanation-body { display:none; padding:12px; font-size:.9rem; line-height:1.55; white-space:pre-wrap; border-top:1px solid var(--border); }
+    .choice-explanation-body.open { display:block; }
+    .sound-setting { display:flex; align-items:center; gap:9px; font-size:.88rem; color:var(--text-sub); padding:2px 2px 8px; }
     .choice-btn.selected-correct { border-color: var(--success); background-color: #f0fdf4; color: #166534; font-weight: bold; }
     .choice-btn.selected-wrong { border-color: var(--danger); background-color: #fef2f2; color: #991b1b; }
     .switch-container { display: flex; align-items: center; justify-content: space-between; background: #f1f5f9; padding: 12px; border-radius: 8px; margin-top: 10px; }
@@ -132,6 +138,7 @@
         <p id="quiz-prompt" style="font-size: 1rem; line-height: 1.5; white-space: pre-wrap;"></p>
       </div>
 
+      <label class="sound-setting"><input type="checkbox" id="sound-effects-toggle" checked> 効果音 ON（正解：ピン♪／不正解：ブッ！）</label>
       <div id="quiz-choices" style="display: flex; flex-direction: column; gap: 8px; width: 100%;">
         <!-- 選択肢ボタン群 -->
       </div>
@@ -140,6 +147,7 @@
         <h3 id="result-judge" style="margin-bottom: 8px;"></h3>
         <p><strong>【正解】</strong> <span id="result-correct-text"></span></p>
         <div style="margin-top: 8px; font-size: 0.9rem; line-height: 1.5; white-space: pre-wrap;" id="result-explanation"></div>
+        <div style="margin-top:14px;"><strong style="font-size:.92rem;">各選択肢の解説（タップして表示）</strong><div id="choice-explanations" class="choice-explanations"></div></div>
 
         <div class="switch-container">
           <span style="font-size: 0.9rem; font-weight: bold;">次回も出題する</span>
@@ -413,6 +421,8 @@
         this.isAdvancing = false;
         this.isImporting = false;
         this.importFileSessionId = 0;
+        this.soundEnabled = localStorage.getItem('gencert_sound_enabled') !== 'false';
+        this.audioContext = null;
       }
 
       async init() {
@@ -431,6 +441,23 @@
         }
 
         document.getElementById('import-file-input').addEventListener('change', (e) => this.handleFileSelect(e));
+        const soundToggle = document.getElementById('sound-effects-toggle');
+        soundToggle.checked = this.soundEnabled;
+        soundToggle.addEventListener('change', (e) => { this.soundEnabled = e.target.checked; localStorage.setItem('gencert_sound_enabled', String(this.soundEnabled)); });
+      }
+
+      playAnswerSound(isCorrect) {
+        if (!this.soundEnabled) return;
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          if (!this.audioContext) this.audioContext = new AudioCtx();
+          if (this.audioContext.state === 'suspended') this.audioContext.resume();
+          const ctx=this.audioContext, now=ctx.currentTime, osc=ctx.createOscillator(), gain=ctx.createGain();
+          osc.connect(gain); gain.connect(ctx.destination); gain.gain.setValueAtTime(0.0001,now);
+          if (isCorrect) { osc.type='sine'; osc.frequency.setValueAtTime(880,now); osc.frequency.exponentialRampToValueAtTime(1320,now+0.11); gain.gain.exponentialRampToValueAtTime(0.12,now+0.015); gain.gain.exponentialRampToValueAtTime(0.0001,now+0.28); osc.start(now); osc.stop(now+0.29); }
+          else { osc.type='sawtooth'; osc.frequency.setValueAtTime(115,now); osc.frequency.linearRampToValueAtTime(48,now+0.34); gain.gain.exponentialRampToValueAtTime(0.085,now+0.02); gain.gain.setValueAtTime(0.06,now+0.12); gain.gain.exponentialRampToValueAtTime(0.0001,now+0.38); osc.start(now); osc.stop(now+0.39); }
+        } catch(err) { console.warn('Sound playback unavailable:',err); }
       }
 
       showScreen(screenId) {
@@ -666,6 +693,7 @@
               if (!c || typeof c !== 'object' || c.id === undefined || typeof c.text !== 'string') {
                 return { valid: false, reason: `選択肢の構造が不正です (${q.id})。` };
               }
+              if (typeof c.explanation !== 'string' || !c.explanation.trim()) return { valid:false, reason:`選択肢ごとの解説がありません (${q.id}:${c.id})。` };
               choiceIds.add(c.id);
             }
             if (choiceIds.size !== 4) return { valid: false, reason: `選択肢IDに重複があります (${q.id})。` };
@@ -723,16 +751,17 @@
             terms: mergedTerms
           };
 
-          const newStates = { ...this.termStates };
-          this.pendingDataset.terms.forEach(t => {
-            if (newStates[t.id] === undefined) {
-              newStates[t.id] = true;
-            }
-          });
-
+          const freshSetMarker = 'gencert_sg_fresh_set_initialized_v1';
+          const isFirstFreshImport = !localStorage.getItem(freshSetMarker);
+          const newStates = isFirstFreshImport ? {} : { ...this.termStates };
+          this.pendingDataset.terms.forEach(t => { newStates[t.id] = true; });
           removedTermIds.forEach(id => delete newStates[id]);
-
-          await this.db.saveAdditiveImportDatasetAndStates(mergedDataset, newStates, removedTermIds);
+          if (isFirstFreshImport) {
+            await this.db.restoreAllData(mergedDataset, newStates, []);
+            localStorage.setItem(freshSetMarker, '1');
+          } else {
+            await this.db.saveAdditiveImportDatasetAndStates(mergedDataset, newStates, removedTermIds);
+          }
           this.dataset = mergedDataset;
           this.termStates = newStates;
           this.pendingDataset = null;
@@ -804,7 +833,7 @@
         const visibleQuestionId = questionIdMatch
           ? `問題番号：第${questionIdMatch[1]}章 Q${String(Number(questionIdMatch[2])).padStart(3, '0')}`
           : `問題番号：${rawQuestionId || '未設定'}`;
-        setText('quiz-question-id', visibleQuestionId);
+        setText('quiz-question-id', item.question.display_code ? `問題番号：${item.question.display_code}` : visibleQuestionId);
         document.getElementById('quiz-progress').style.width = `${(this.quizIndex / total) * 100}%`;
         document.getElementById('previous-question-btn').style.display = this.quizIndex > 0 ? 'block' : 'none';
 
@@ -845,12 +874,15 @@
 
         const resultArea = document.getElementById('quiz-result-area');
         resultArea.style.display = savedResult ? 'block' : 'none';
+        if (!savedResult) document.getElementById('choice-explanations').innerHTML = '';
         if (savedResult) {
           const correctObj = item.choices.find(c => c.id === item.question.correct_choice_id);
           setText('result-judge', savedResult.isCorrect ? '正解！' : '不正解…');
           document.getElementById('result-judge').style.color = savedResult.isCorrect ? 'var(--success)' : 'var(--danger)';
           setText('result-correct-text', correctObj ? correctObj.text : '');
           setText('result-explanation', item.question.explanation || '解説なし');
+          const explanationArea=document.getElementById('choice-explanations'); explanationArea.innerHTML='';
+          item.choices.forEach((choice,idx)=>{ const row=document.createElement('div'); row.className='choice-explanation-item'; const toggle=document.createElement('button'); toggle.type='button'; toggle.className='choice-explanation-toggle'; toggle.textContent=`${['A','B','C','D'][idx]}. ${choice.text}`; const body=document.createElement('div'); body.className='choice-explanation-body'; body.textContent=choice.explanation || 'この選択肢の解説は登録されていません。'; toggle.addEventListener('click',()=>body.classList.toggle('open')); row.appendChild(toggle); row.appendChild(body); explanationArea.appendChild(row); });
           document.getElementById('next-quiz-toggle').checked = this.quizTermStateDraft[item.term.id] !== false;
         }
         document.getElementById('result-previous-btn').style.display = this.quizIndex > 0 ? 'block' : 'none';
@@ -860,6 +892,7 @@
         const item = this.quizList[this.quizIndex];
         if (this.quizResults[this.quizIndex]) return;
         const isCorrect = selectedId === item.question.correct_choice_id;
+        this.playAnswerSound(isCorrect);
 
         this.quizResults[this.quizIndex] = {
           term_id: item.term.id,
