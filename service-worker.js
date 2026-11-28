@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gencert-pwa-v10';
+const CACHE_NAME = 'gencert-pwa-v11';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -22,7 +22,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames.map((cacheName) => {
-          // 'gencert-pwa-' で始まる自アプリの古いキャッシュだけを削除
+          // 'gencert-pwa-' で始まる自アプリの古いキャッシュだけを安全に削除
           if (cacheName.startsWith('gencert-pwa-') && cacheName !== CACHE_NAME) {
             return caches.delete(cacheName);
           }
