@@ -884,7 +884,6 @@
           document.getElementById('result-judge').style.color = savedResult.isCorrect ? 'var(--success)' : 'var(--danger)';
           setText('result-correct-text', correctObj ? correctObj.text : '');
           setText('result-explanation', item.question.explanation || '解説なし');
-          item.choices.forEach((choice,idx)=>{ const row=document.createElement('div'); row.className='choice-explanation-item'; const toggle=document.createElement('button'); toggle.type='button'; toggle.className='choice-explanation-toggle'; toggle.textContent=`${['A','B','C','D'][idx]}. ${choice.text}`; const body=document.createElement('div'); body.className='choice-explanation-body'; body.textContent=choice.explanation || 'この選択肢の解説は登録されていません。'; toggle.addEventListener('click',()=>body.classList.toggle('open')); row.appendChild(toggle); row.appendChild(body); explanationArea.appendChild(row); });
           document.getElementById('next-quiz-toggle').checked = this.quizTermStateDraft[item.term.id] !== false;
         }
         document.getElementById('result-previous-btn').style.display = this.quizIndex > 0 ? 'block' : 'none';
