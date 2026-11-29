@@ -39,11 +39,10 @@
     .badge-c { background: #e0f2fe; color: #075985; }
     .choice-btn { background-color: #fff; border: 2px solid var(--border); color: var(--text-main); text-align: left; padding: 14px; font-size: 0.95rem; line-height: 1.4; border-radius: 8px; width: 100%; cursor: pointer; display: flex; gap: 10px; align-items: flex-start; }
     .choice-btn:active { background-color: #f1f5f9; }
-    .choice-explanations { display:flex; flex-direction:column; gap:8px; margin-top:12px; }
-    .choice-explanation-item { border:1px solid var(--border); border-radius:8px; overflow:hidden; background:#fff; }
-    .choice-explanation-toggle { width:100%; border:0; background:#f8fafc; color:var(--text-main); padding:12px; text-align:left; font-weight:700; cursor:pointer; }
-    .choice-explanation-body { display:none; padding:12px; font-size:.9rem; line-height:1.55; white-space:pre-wrap; border-top:1px solid var(--border); }
-    .choice-explanation-body.open { display:block; }
+    .choice-option { display:flex; flex-direction:column; gap:0; width:100%; }
+    .choice-inline-explanation { display:none; padding:12px 14px; margin-top:-2px; border:1px solid var(--primary); border-top:0; border-radius:0 0 8px 8px; background:#eff6ff; color:var(--text-main); font-size:.9rem; line-height:1.55; white-space:pre-wrap; }
+    .choice-inline-explanation.open { display:block; }
+    .choice-option:has(.choice-inline-explanation.open) .choice-btn { border-radius:8px 8px 0 0; border-color:var(--primary); }
     .sound-setting { display:flex; align-items:center; gap:9px; font-size:.88rem; color:var(--text-sub); padding:2px 2px 8px; }
     .choice-btn.selected-correct { border-color: var(--success); background-color: #f0fdf4; color: #166534; font-weight: bold; }
     .choice-btn.selected-wrong { border-color: var(--danger); background-color: #fef2f2; color: #991b1b; }
@@ -147,7 +146,7 @@
         <h3 id="result-judge" style="margin-bottom: 8px;"></h3>
         <p><strong>【正解】</strong> <span id="result-correct-text"></span></p>
         <div style="margin-top: 8px; font-size: 0.9rem; line-height: 1.5; white-space: pre-wrap;" id="result-explanation"></div>
-        <div style="margin-top:14px;"><strong style="font-size:.92rem;">選択肢をタップすると、ここに解説が表示されます</strong><div id="choice-explanation-display" class="choice-explanation-body open" style="margin-top:8px; border:1px solid var(--border); border-radius:8px;">解説を読みたい選択肢（A〜D）をタップしてください。</div></div>
+
 
         <div class="switch-container">
           <span style="font-size: 0.9rem; font-weight: bold;">次回も出題する</span>
@@ -849,6 +848,8 @@
         choicesArea.innerHTML = '';
         const labels = ['A', 'B', 'C', 'D'];
         item.choices.forEach((choice, idx) => {
+          const option = document.createElement('div');
+          option.className = 'choice-option';
           const btn = document.createElement('button');
           btn.className = 'choice-btn';
           const strong = document.createElement('strong');
@@ -859,6 +860,9 @@
           btn.appendChild(strong);
           btn.appendChild(span);
 
+          const explanation = document.createElement('div');
+          explanation.className = 'choice-inline-explanation';
+
           if (savedResult) {
             btn.disabled = false;
             btn.setAttribute('aria-label', labels[idx] + '. 解説を表示：' + choice.text);
@@ -867,17 +871,17 @@
             } else if (choice.id === savedResult.selectedId && !savedResult.isCorrect) {
               btn.classList.add('selected-wrong');
             }
-            btn.onclick = () => this.showChoiceExplanation(choice, labels[idx]);
+            btn.onclick = () => this.showChoiceExplanation(choice, labels[idx], explanation);
           } else {
             btn.onclick = () => this.answerQuestion(choice.id);
           }
-          choicesArea.appendChild(btn);
+          option.appendChild(btn);
+          option.appendChild(explanation);
+          choicesArea.appendChild(option);
         });
 
         const resultArea = document.getElementById('quiz-result-area');
         resultArea.style.display = savedResult ? 'block' : 'none';
-        const choiceExplanationDisplay = document.getElementById('choice-explanation-display');
-        if (choiceExplanationDisplay) choiceExplanationDisplay.textContent = '解説を読みたい選択肢（A〜D）をタップしてください。';
         if (savedResult) {
           const correctObj = item.choices.find(c => c.id === item.question.correct_choice_id);
           setText('result-judge', savedResult.isCorrect ? '正解！' : '不正解…');
@@ -889,10 +893,16 @@
         document.getElementById('result-previous-btn').style.display = this.quizIndex > 0 ? 'block' : 'none';
       }
 
-      showChoiceExplanation(choice, label) {
-        const display = document.getElementById('choice-explanation-display');
+      showChoiceExplanation(choice, label, display) {
         if (!display) return;
-        display.textContent = label + '. ' + choice.text + '\n\n' + (choice.explanation || 'この選択肢の解説は登録されていません。');
+        const wasOpen = display.classList.contains('open');
+        document.querySelectorAll('.choice-inline-explanation.open').forEach(el => {
+          el.classList.remove('open');
+          el.textContent = '';
+        });
+        if (wasOpen) return;
+        display.textContent = label + '. ' + (choice.explanation || 'この選択肢の解説は登録されていません。');
+        display.classList.add('open');
         display.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
 
