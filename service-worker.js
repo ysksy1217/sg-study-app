@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gencert-pwa-v23';
+const CACHE_NAME = 'gencert-pwa-v24';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
