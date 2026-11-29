@@ -1,10 +1,13 @@
-const CACHE_NAME = 'gencert-pwa-v21';
+const CACHE_NAME = 'gencert-pwa-v22';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './manifest.json',
   './icon-192.png',
-  './icon-512.png'
+  './icon-512.png',
+  './sounds/question.mp3',
+  './sounds/correct.mp3',
+  './sounds/incorrect.mp3'
 ];
 
 // インストール処理（アセットのキャッシュ）

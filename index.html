@@ -447,70 +447,33 @@
         soundToggle.addEventListener('change', (e) => { this.soundEnabled = e.target.checked; localStorage.setItem('gencert_sound_enabled', String(this.soundEnabled)); });
       }
 
-      getAudioContext() {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return null;
-        if (!this.audioContext) this.audioContext = new AudioCtx();
-        if (this.audioContext.state === 'suspended') this.audioContext.resume();
-        return this.audioContext;
-      }
-
-      playTone(ctx, frequency, startAt, duration, volume = 0.16, type = 'sine') {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = type;
-        osc.frequency.setValueAtTime(frequency, startAt);
-        gain.gain.setValueAtTime(0.0001, startAt);
-        gain.gain.exponentialRampToValueAtTime(volume, startAt + 0.012);
-        gain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(startAt);
-        osc.stop(startAt + duration + 0.015);
+      playMp3Sound(filename) {
+        if (!this.soundEnabled) return;
+        try {
+          if (!this.soundPlayers) this.soundPlayers = {};
+          let player = this.soundPlayers[filename];
+          if (!player) {
+            player = new Audio('./sounds/' + filename);
+            player.preload = 'auto';
+            this.soundPlayers[filename] = player;
+          }
+          player.pause();
+          player.currentTime = 0;
+          const playback = player.play();
+          if (playback && typeof playback.catch === 'function') {
+            playback.catch(err => console.warn('Sound playback unavailable:', err));
+          }
+        } catch (err) {
+          console.warn('Sound playback unavailable:', err);
+        }
       }
 
       playQuestionStartSound() {
-        if (!this.soundEnabled) return;
-        try {
-          const ctx = this.getAudioContext();
-          if (!ctx) return;
-          const now = ctx.currentTime;
-          // クイズ番組風の短い上昇チャイム
-          this.playTone(ctx, 660, now, 0.13, 0.13);
-          this.playTone(ctx, 880, now + 0.11, 0.13, 0.14);
-          this.playTone(ctx, 1175, now + 0.22, 0.22, 0.16);
-        } catch (err) { console.warn('Question sound unavailable:', err); }
+        this.playMp3Sound('question.mp3');
       }
 
       playAnswerSound(isCorrect) {
-        if (!this.soundEnabled) return;
-        try {
-          const ctx = this.getAudioContext();
-          if (!ctx) return;
-          const now = ctx.currentTime;
-          if (isCorrect) {
-            // 正解は明るい3音のファンファーレ
-            this.playTone(ctx, 784, now, 0.16, 0.16);
-            this.playTone(ctx, 988, now + 0.12, 0.17, 0.16);
-            this.playTone(ctx, 1175, now + 0.25, 0.30, 0.18);
-          } else {
-            // 不正解音は従来の低いブザーを維持
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = 'sawtooth';
-            osc.frequency.setValueAtTime(190, now);
-            osc.frequency.linearRampToValueAtTime(125, now + 0.12);
-            osc.frequency.linearRampToValueAtTime(165, now + 0.20);
-            osc.frequency.linearRampToValueAtTime(105, now + 0.48);
-            gain.gain.setValueAtTime(0.0001, now);
-            gain.gain.exponentialRampToValueAtTime(0.18, now + 0.025);
-            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.52);
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-            osc.start(now);
-            osc.stop(now + 0.53);
-          }
-        } catch (err) { console.warn('Answer sound unavailable:', err); }
+        this.playMp3Sound(isCorrect ? 'correct.mp3' : 'incorrect.mp3');
       }
 
       showScreen(screenId) {
