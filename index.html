@@ -865,13 +865,18 @@
 
           if (savedResult) {
             btn.disabled = false;
-            btn.setAttribute('aria-label', labels[idx] + '. 解説を表示：' + choice.text);
             if (choice.id === item.question.correct_choice_id) {
               btn.classList.add('selected-correct');
-            } else if (choice.id === savedResult.selectedId && !savedResult.isCorrect) {
-              btn.classList.add('selected-wrong');
+              btn.setAttribute('aria-label', labels[idx] + '. 正解。解説は下部に表示');
+              // 正解の解説は従来どおり結果欄に表示し、選択肢直下のプルダウンは使わない
+            } else {
+              btn.setAttribute('aria-label', labels[idx] + '. 解説を表示：' + choice.text);
+              if (choice.id === savedResult.selectedId && !savedResult.isCorrect) {
+                btn.classList.add('selected-wrong');
+              }
+              // 不正解の選択肢だけ、タップで直下に解説を表示
+              btn.onclick = () => this.showChoiceExplanation(choice, labels[idx], explanation);
             }
-            btn.onclick = () => this.showChoiceExplanation(choice, labels[idx], explanation);
           } else {
             btn.onclick = () => this.answerQuestion(choice.id);
           }
