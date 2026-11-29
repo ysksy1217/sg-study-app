@@ -94,6 +94,9 @@
         <p id="ds-info" style="color: var(--text-sub); font-size: 0.9rem;">JSON教材インポートから学習データを登録してください。</p>
       </div>
 
+      <label class="sound-setting" style="background:#fff; border:1px solid var(--border); border-radius:8px; padding:12px;">
+        <input type="checkbox" id="sound-effects-toggle" checked> 効果音 ON（問題開始・正解・不正解）
+      </label>
       <button id="start-btn" class="btn" onclick="app.showScreen('screen-count')" disabled>学習を開始する</button>
       <button class="btn btn-outline" onclick="app.showScreen('screen-terms')">用語・出題管理</button>
       <button class="btn btn-secondary" onclick="app.showScreen('screen-import')">教材インポート</button>
@@ -137,7 +140,6 @@
         <p id="quiz-prompt" style="font-size: 1rem; line-height: 1.5; white-space: pre-wrap;"></p>
       </div>
 
-      <label class="sound-setting"><input type="checkbox" id="sound-effects-toggle" checked> 効果音 ON（正解：ピン♪／不正解：ブッ！）</label>
       <div id="quiz-choices" style="display: flex; flex-direction: column; gap: 8px; width: 100%;">
         <!-- 選択肢ボタン群 -->
       </div>
@@ -445,18 +447,70 @@
         soundToggle.addEventListener('change', (e) => { this.soundEnabled = e.target.checked; localStorage.setItem('gencert_sound_enabled', String(this.soundEnabled)); });
       }
 
+      getAudioContext() {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        if (!this.audioContext) this.audioContext = new AudioCtx();
+        if (this.audioContext.state === 'suspended') this.audioContext.resume();
+        return this.audioContext;
+      }
+
+      playTone(ctx, frequency, startAt, duration, volume = 0.16, type = 'sine') {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(frequency, startAt);
+        gain.gain.setValueAtTime(0.0001, startAt);
+        gain.gain.exponentialRampToValueAtTime(volume, startAt + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(startAt);
+        osc.stop(startAt + duration + 0.015);
+      }
+
+      playQuestionStartSound() {
+        if (!this.soundEnabled) return;
+        try {
+          const ctx = this.getAudioContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          // クイズ番組風の短い上昇チャイム
+          this.playTone(ctx, 660, now, 0.13, 0.13);
+          this.playTone(ctx, 880, now + 0.11, 0.13, 0.14);
+          this.playTone(ctx, 1175, now + 0.22, 0.22, 0.16);
+        } catch (err) { console.warn('Question sound unavailable:', err); }
+      }
+
       playAnswerSound(isCorrect) {
         if (!this.soundEnabled) return;
         try {
-          const AudioCtx = window.AudioContext || window.webkitAudioContext;
-          if (!AudioCtx) return;
-          if (!this.audioContext) this.audioContext = new AudioCtx();
-          if (this.audioContext.state === 'suspended') this.audioContext.resume();
-          const ctx=this.audioContext, now=ctx.currentTime, osc=ctx.createOscillator(), gain=ctx.createGain();
-          osc.connect(gain); gain.connect(ctx.destination); gain.gain.setValueAtTime(0.0001,now);
-          if (isCorrect) { osc.type='sine'; osc.frequency.setValueAtTime(880,now); osc.frequency.exponentialRampToValueAtTime(1320,now+0.11); gain.gain.exponentialRampToValueAtTime(5.0,now+0.015); gain.gain.exponentialRampToValueAtTime(0.0001,now+0.28); osc.start(now); osc.stop(now+0.29); }
-          else { osc.type='sawtooth'; osc.frequency.setValueAtTime(190,now); osc.frequency.linearRampToValueAtTime(125,now+0.12); osc.frequency.linearRampToValueAtTime(165,now+0.20); osc.frequency.linearRampToValueAtTime(105,now+0.48); gain.gain.exponentialRampToValueAtTime(5.0,now+0.025); gain.gain.setValueAtTime(3.8,now+0.10); gain.gain.setValueAtTime(1.5,now+0.17); gain.gain.setValueAtTime(4.7,now+0.23); gain.gain.setValueAtTime(3.3,now+0.34); gain.gain.exponentialRampToValueAtTime(0.0001,now+0.52); osc.start(now); osc.stop(now+0.53); }
-        } catch(err) { console.warn('Sound playback unavailable:',err); }
+          const ctx = this.getAudioContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          if (isCorrect) {
+            // 正解は明るい3音のファンファーレ
+            this.playTone(ctx, 784, now, 0.16, 0.16);
+            this.playTone(ctx, 988, now + 0.12, 0.17, 0.16);
+            this.playTone(ctx, 1175, now + 0.25, 0.30, 0.18);
+          } else {
+            // 不正解音は従来の低いブザーを維持
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(190, now);
+            osc.frequency.linearRampToValueAtTime(125, now + 0.12);
+            osc.frequency.linearRampToValueAtTime(165, now + 0.20);
+            osc.frequency.linearRampToValueAtTime(105, now + 0.48);
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.exponentialRampToValueAtTime(0.18, now + 0.025);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.52);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.53);
+          }
+        } catch (err) { console.warn('Answer sound unavailable:', err); }
       }
 
       showScreen(screenId) {
@@ -817,6 +871,7 @@
         this.quizResults = new Array(quizItems.length);
         this.quizTermStateDraft = { ...this.termStates };
         this.showScreen('screen-quiz');
+        this.playQuestionStartSound();
         this.renderQuestion();
       }
 
@@ -960,6 +1015,7 @@
 
           this.quizIndex++;
           if (this.quizIndex < this.quizList.length) {
+            this.playQuestionStartSound();
             this.renderQuestion();
           } else {
             await this.finishQuiz();
