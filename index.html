@@ -456,6 +456,30 @@
             player = new Audio('./sounds/' + filename);
             player.preload = 'auto';
             this.soundPlayers[filename] = player;
+
+            // Boost only the incorrect-answer sound in Web Audio.
+            if (filename === 'incorrect.mp3') {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (AudioCtx) {
+                if (!this.audioContext) this.audioContext = new AudioCtx();
+                const source = this.audioContext.createMediaElementSource(player);
+                const boost = this.audioContext.createGain();
+                const compressor = this.audioContext.createDynamicsCompressor();
+                boost.gain.value = 5.0;
+                compressor.threshold.value = -8;
+                compressor.knee.value = 0;
+                compressor.ratio.value = 12;
+                compressor.attack.value = 0.003;
+                compressor.release.value = 0.12;
+                source.connect(boost);
+                boost.connect(compressor);
+                compressor.connect(this.audioContext.destination);
+                player.__boostContext = this.audioContext;
+              }
+            }
+          }
+          if (player.__boostContext && player.__boostContext.state === 'suspended') {
+            player.__boostContext.resume();
           }
           player.pause();
           player.currentTime = 0;
