@@ -72,6 +72,7 @@
     
     .category-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     .category-count { color: var(--text-sub); font-size: 0.8rem; font-weight: normal; white-space: nowrap; }
+    .quiz-section-badge { background:#e0f2fe; color:#075985; font-size:.78rem; line-height:1.35; text-align:right; white-space:normal; max-width:65%; }
     .category-terms { padding-left: 8px; }
     .category-terms .term-item:last-child { border-bottom: none; }
     .progress-bar { width: 100%; height: 8px; background: #e2e8f0; border-radius: 4px; overflow: hidden; margin-bottom: 8px; }
@@ -588,7 +589,9 @@
           sum + (Array.isArray(term.questions) ? term.questions.length : 0), 0);
         const activeQuestions = activeTerms.reduce((sum, term) => sum + term.questions.length, 0);
         const activeStars3Questions = activeTerms.reduce((sum, term) =>
-          sum + term.questions.filter(question => question.priority === '★★★').length, 0);
+          sum + term.questions.filter(question =>
+            (question.priority || question.question_rank_label || question.question_rank) === '★★★'
+          ).length, 0);
 
         setText('active-term-count', String(activeTerms.length));
         setText('chapter-question-count', String(totalQuestions));
@@ -892,8 +895,11 @@
         document.getElementById('previous-question-btn').style.display = this.quizIndex > 0 ? 'block' : 'none';
 
         const catEl = document.getElementById('quiz-category');
-        catEl.textContent = item.term.category || '全般';
-        catEl.className = `badge badge-${(item.term.priority || 'C').toLowerCase()}`;
+        const sectionId = item.question.section_id || item.term.section_id || '';
+        const sectionName = item.question.section_name || item.term.section_name || item.term.term || '全般';
+        const textbookStars = item.question.textbook_stars_label || item.term.textbook_stars_label || '未確認';
+        catEl.textContent = `${sectionId ? sectionId + ' ' : ''}${sectionName}　${textbookStars}`;
+        catEl.className = 'badge quiz-section-badge';
 
         setText('quiz-term', savedResult ? item.term.term : '');
         document.getElementById('quiz-term').style.display = savedResult ? 'block' : 'none';
