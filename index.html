@@ -600,7 +600,7 @@
           if (val === 'all') {
             btn.disabled = activeQuestions === 0;
           } else {
-            btn.disabled = parseInt(val, 10) > activeTerms.length || activeTerms.length === 0;
+            btn.disabled = parseInt(val, 10) > activeQuestions || activeQuestions === 0;
           }
         });
       }
@@ -839,25 +839,22 @@
           return;
         }
 
+        // 出題対象用語に含まれる問題を1問単位でプール化する。
+        // 10・20・50問は問題単位で重複なし抽出し、全問は全問題を出題する。
         let quizItems = [];
-        if (countArg === 'all') {
-          // 全問は、対象用語に登録された全問題を1問ずつ出題対象にする。
-          activeTerms.forEach(term => {
-            term.questions.forEach(question => {
-              quizItems.push({ term, question, choices: shuffleArray(question.choices) });
-            });
+        activeTerms.forEach(term => {
+          term.questions.forEach(question => {
+            quizItems.push({ term, question, choices: shuffleArray(question.choices) });
           });
-          quizItems = shuffleArray(quizItems);
-        } else {
-          // 10・20・50問、および★★★限定出題は用語単位で1用語につき1問を抽出する。
-          const targetCount = countArg === 'stars3'
-            ? activeTerms.length
-            : Math.min(parseInt(countArg, 10), activeTerms.length);
-          const shuffledTerms = shuffleArray(activeTerms).slice(0, targetCount);
-          quizItems = shuffledTerms.map(term => {
-            const question = term.questions[Math.floor(Math.random() * term.questions.length)];
-            return { term, question, choices: shuffleArray(question.choices) };
-          });
+        });
+        quizItems = shuffleArray(quizItems);
+
+        if (countArg === 'stars3') {
+          // ★★★限定は★数3の用語に属する問題だけを対象にする。
+          quizItems = quizItems.filter(item => Number(item.term.stars) === 3);
+        } else if (countArg !== 'all') {
+          const requestedCount = parseInt(countArg, 10);
+          quizItems = quizItems.slice(0, requestedCount);
         }
 
         this.quizList = quizItems;
