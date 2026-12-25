@@ -122,6 +122,10 @@
       <button class="btn btn-count" data-count="20" onclick="app.startQuiz(20)">20問</button>
       <button class="btn btn-count" data-count="50" onclick="app.startQuiz(50)">50問</button>
       <button class="btn btn-count" data-count="all" onclick="app.startQuiz('all')">全問（<span id="all-question-count">0</span>問）</button>
+      <div class="card" style="padding: 12px;">
+        <p style="font-size: 0.9rem; color: var(--text-sub); margin-bottom: 8px;">★★★の用語だけを対象に出題します（出題ONの用語から1問ずつ）。</p>
+        <button id="stars3-quiz-btn" class="btn btn-outline" onclick="app.startQuiz('stars3')">★★★だけ出題（<span id="stars3-term-count">0</span>用語）</button>
+      </div>
       <button class="btn btn-outline" onclick="app.goHome()">キャンセル</button>
     </div>
 
@@ -176,8 +180,7 @@
         <h4 style="margin-bottom: 8px; color: var(--danger);">復習が必要な用語</h4>
         <div id="wrong-terms-list" style="display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem;">
           <!-- 間違えた用語 -->
-        </div>
-      </div>
+        </div>      </div>
 
       <button class="btn" onclick="app.goHome()">ホームに戻る</button>
     </div>
@@ -416,8 +419,7 @@
         this.termStates = {}; // term_id -> boolean
         this.pendingDataset = null;
         this.quizList = [];
-        this.quizIndex = 0;
-        this.quizResults = [];
+        this.quizIndex = 0;        this.quizResults = [];
         this.quizTermStateDraft = {};
         this.isAdvancing = false;
         this.isImporting = false;
@@ -585,10 +587,13 @@
         const totalQuestions = chapterTerms.reduce((sum, term) =>
           sum + (Array.isArray(term.questions) ? term.questions.length : 0), 0);
         const activeQuestions = activeTerms.reduce((sum, term) => sum + term.questions.length, 0);
+        const activeStars3Terms = activeTerms.filter(term => Number(term.stars) === 3);
 
         setText('active-term-count', String(activeTerms.length));
         setText('chapter-question-count', String(totalQuestions));
         setText('all-question-count', String(activeQuestions));
+        setText('stars3-term-count', String(activeStars3Terms.length));
+        document.getElementById('stars3-quiz-btn').disabled = activeStars3Terms.length === 0;
 
         document.querySelectorAll('.btn-count').forEach(btn => {
           const val = btn.getAttribute('data-count');
@@ -756,8 +761,7 @@
           const targetChapId = this.pendingDataset.chapter_id;
           const targetChapName = this.pendingDataset.chapter_name;
 
-          let existingTerms = [];
-          if (this.dataset && Array.isArray(this.dataset.terms)) {
+          let existingTerms = [];          if (this.dataset && Array.isArray(this.dataset.terms)) {
             existingTerms = this.dataset.terms.map(t => normalizeTermChapterInfo(t));
           }
 
@@ -825,7 +829,8 @@
         const activeTerms = this.dataset.terms.filter(t => {
           normalizeTermChapterInfo(t);
           const chapMatch = selectedChap === 'all' || t.chapter_id === selectedChap;
-          return chapMatch && this.termStates[t.id] !== false &&
+          const stars3Match = countArg !== 'stars3' || Number(t.stars) === 3;
+          return chapMatch && stars3Match && this.termStates[t.id] !== false &&
             Array.isArray(t.questions) && t.questions.length > 0;
         });
 
@@ -844,8 +849,10 @@
           });
           quizItems = shuffleArray(quizItems);
         } else {
-          // 10・20・50問は従来どおり用語単位で1用語につき1問を抽出する。
-          const targetCount = Math.min(parseInt(countArg, 10), activeTerms.length);
+          // 10・20・50問、および★★★限定出題は用語単位で1用語につき1問を抽出する。
+          const targetCount = countArg === 'stars3'
+            ? activeTerms.length
+            : Math.min(parseInt(countArg, 10), activeTerms.length);
           const shuffledTerms = shuffleArray(activeTerms).slice(0, targetCount);
           quizItems = shuffledTerms.map(term => {
             const question = term.questions[Math.floor(Math.random() * term.questions.length)];
@@ -1036,8 +1043,7 @@
           uniqueWrongTerms.forEach(w => {
             const div = document.createElement('div');
             div.textContent = `• ${w.term_name}`;
-            wrongListEl.appendChild(div);
-          });
+            wrongListEl.appendChild(div);          });
         }
 
         try {
