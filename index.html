@@ -123,8 +123,8 @@
       <button class="btn btn-count" data-count="50" onclick="app.startQuiz(50)">50問</button>
       <button class="btn btn-count" data-count="all" onclick="app.startQuiz('all')">全問（<span id="all-question-count">0</span>問）</button>
       <div class="card" style="padding: 12px;">
-        <p style="font-size: 0.9rem; color: var(--text-sub); margin-bottom: 8px;">★★★の用語だけを対象に出題します（出題ONの用語から1問ずつ）。</p>
-        <button id="stars3-quiz-btn" class="btn btn-outline" onclick="app.startQuiz('stars3')">★★★だけ出題（<span id="stars3-term-count">0</span>用語）</button>
+        <p style="font-size: 0.9rem; color: var(--text-sub); margin-bottom: 8px;">出題ONの用語に含まれる、出題レベル★★★の問題をすべて対象にします（演習問題を含む）。</p>
+        <button id="stars3-quiz-btn" class="btn btn-outline" onclick="app.startQuiz('stars3')">出題レベル★★★だけ出題（<span id="stars3-term-count">0</span>問）</button>
       </div>
       <button class="btn btn-outline" onclick="app.goHome()">キャンセル</button>
     </div>
@@ -587,13 +587,14 @@
         const totalQuestions = chapterTerms.reduce((sum, term) =>
           sum + (Array.isArray(term.questions) ? term.questions.length : 0), 0);
         const activeQuestions = activeTerms.reduce((sum, term) => sum + term.questions.length, 0);
-        const activeStars3Terms = activeTerms.filter(term => Number(term.stars) === 3);
+        const activeStars3Questions = activeTerms.reduce((sum, term) =>
+          sum + term.questions.filter(question => question.priority === '★★★').length, 0);
 
         setText('active-term-count', String(activeTerms.length));
         setText('chapter-question-count', String(totalQuestions));
         setText('all-question-count', String(activeQuestions));
-        setText('stars3-term-count', String(activeStars3Terms.length));
-        document.getElementById('stars3-quiz-btn').disabled = activeStars3Terms.length === 0;
+        setText('stars3-term-count', String(activeStars3Questions));
+        document.getElementById('stars3-quiz-btn').disabled = activeStars3Questions === 0;
 
         document.querySelectorAll('.btn-count').forEach(btn => {
           const val = btn.getAttribute('data-count');
@@ -829,8 +830,7 @@
         const activeTerms = this.dataset.terms.filter(t => {
           normalizeTermChapterInfo(t);
           const chapMatch = selectedChap === 'all' || t.chapter_id === selectedChap;
-          const stars3Match = countArg !== 'stars3' || Number(t.stars) === 3;
-          return chapMatch && stars3Match && this.termStates[t.id] !== false &&
+          return chapMatch && this.termStates[t.id] !== false &&
             Array.isArray(t.questions) && t.questions.length > 0;
         });
 
@@ -841,12 +841,13 @@
 
         let quizItems = [];
         if (countArg === 'stars3') {
-          // ★★★限定は出題ONの★3用語から1問ずつ抽出する。
-          const stars3Terms = activeTerms.filter(term => Number(term.stars) === 3);
-          quizItems = shuffleArray(stars3Terms).map(term => {
-            const question = term.questions[Math.floor(Math.random() * term.questions.length)];
-            return { term, question, choices: shuffleArray(question.choices) };
+          // 出題レベル★★★の問題を問題単位で全件抽出する。演習問題もpriorityが★★★なら含める。
+          activeTerms.forEach(term => {
+            term.questions.filter(question => question.priority === '★★★').forEach(question => {
+              quizItems.push({ term, question, choices: shuffleArray(question.choices) });
+            });
           });
+          quizItems = shuffleArray(quizItems);
         } else {
           // 10・20・50問は問題単位で重複なし抽出。全問は全問題を出題する。
           activeTerms.forEach(term => {
@@ -858,6 +859,11 @@
           if (countArg !== 'all') {
             quizItems = quizItems.slice(0, parseInt(countArg, 10));
           }
+        }
+
+        if (quizItems.length === 0) {
+          alert('出題レベル★★★の問題がありません。');
+          return;
         }
 
         this.quizList = quizItems;
