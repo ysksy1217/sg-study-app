@@ -240,6 +240,19 @@
       if (el) el.textContent = text !== undefined && text !== null ? text : '';
     }
 
+    // --- Normalize question rank across dataset versions ---
+    function getQuestionRankLabel(question) {
+      if (!question || typeof question !== 'object') return '';
+      const candidates = [question.priority, question.question_rank_label, question.question_rank];
+      for (const value of candidates) {
+        if (value === 3 || value === '3') return '★★★';
+        if (value === 2 || value === '2') return '★★';
+        if (value === 1 || value === '1') return '★';
+        if (value === '★★★' || value === '★★' || value === '★') return value;
+      }
+      return '';
+    }
+
     // --- Fisher-Yates Shuffle ---
     function shuffleArray(array) {
       const arr = [...array];
@@ -590,7 +603,7 @@
         const activeQuestions = activeTerms.reduce((sum, term) => sum + term.questions.length, 0);
         const activeStars3Questions = activeTerms.reduce((sum, term) =>
           sum + term.questions.filter(question =>
-            (question.priority || question.question_rank_label || question.question_rank) === '★★★'
+            getQuestionRankLabel(question) === '★★★'
           ).length, 0);
 
         setText('active-term-count', String(activeTerms.length));
@@ -846,7 +859,7 @@
         if (countArg === 'stars3') {
           // 出題レベル★★★の問題を問題単位で全件抽出する。演習問題もpriorityが★★★なら含める。
           activeTerms.forEach(term => {
-            term.questions.filter(question => question.priority === '★★★').forEach(question => {
+            term.questions.filter(question => getQuestionRankLabel(question) === '★★★').forEach(question => {
               quizItems.push({ term, question, choices: shuffleArray(question.choices) });
             });
           });
