@@ -908,9 +908,19 @@
         document.getElementById('previous-question-btn').style.display = this.quizIndex > 0 ? 'block' : 'none';
 
         const catEl = document.getElementById('quiz-category');
-        const sectionId = item.question.section_id || item.term.section_id || '';
-        const sectionName = item.question.section_name || item.term.section_name || item.term.term || '全般';
-        const textbookStars = item.question.textbook_stars_label || item.term.textbook_stars_label || '未確認';
+        // 小項目ID・小項目名・教科書★数を教材データから表示する。
+        // 第4章JSONでは subsection / category / textbook_stars_label に格納されている。
+        const sectionId = item.question.section_id || item.question.source_subsection ||
+          item.term.section_id || item.term.subsection || '';
+        const rawSectionName = item.question.section_name || item.term.section_name ||
+          item.term.category || '';
+        const sectionName = String(rawSectionName)
+          .replace(/^\\s*\\d+(?:-\\d+)+\\s*/, '')
+          .replace(/\\s*★+\\s*$/, '')
+          .trim() || item.term.term || '全般';
+        const textbookStars = item.question.textbook_stars_label ||
+          item.term.textbook_stars_label ||
+          (Number.isInteger(item.term.stars) ? '★'.repeat(item.term.stars) : '未確認');
         catEl.textContent = `${sectionId ? sectionId + ' ' : ''}${sectionName}　${textbookStars}`;
         catEl.className = 'badge quiz-section-badge';
 
