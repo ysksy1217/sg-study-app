@@ -155,6 +155,16 @@
         <div style="margin-top: 8px; font-size: 0.9rem; line-height: 1.5; white-space: pre-wrap;" id="result-explanation"></div>
 
 
+        <div class="card" style="margin-top: 14px; background: #f8fafc;">
+          <label for="question-note-input" style="display:block; font-weight:bold; margin-bottom:8px;">この問題の自分用メモ</label>
+          <textarea id="question-note-input" rows="4" maxlength="5000" placeholder="解説の補足、誤りの気づき、自分なりの覚え方など" style="width:100%; padding:10px; border:1px solid var(--border); border-radius:8px; font-size:0.95rem; line-height:1.5; resize:vertical;"></textarea>
+          <div style="display:flex; gap:8px; margin-top:8px;">
+            <button type="button" class="btn" style="flex:1;" onclick="app.saveCurrentQuestionNote()">メモを保存</button>
+            <button type="button" id="question-note-delete-btn" class="btn btn-danger" style="flex:1;" onclick="app.deleteCurrentQuestionNote()" disabled>メモを削除</button>
+          </div>
+          <p id="question-note-status" aria-live="polite" style="font-size:0.82rem; color:var(--text-sub); margin-top:6px;">未登録</p>
+        </div>
+
         <div class="switch-container">
           <span style="font-size: 0.9rem; font-weight: bold;">次回も出題する</span>
           <label class="switch">
@@ -289,7 +299,8 @@
     class DBManager {
       constructor() {
         this.dbName = 'GenCertDB';
-        this.version = 1;
+        // v2: questionNotes を追加。既存Object Storeは変更・削除しない。
+        this.version = 2;
         this.db = null;
       }
       async init() {
@@ -300,6 +311,7 @@
             if (!db.objectStoreNames.contains('dataset')) db.createObjectStore('dataset', { keyPath: 'id' });
             if (!db.objectStoreNames.contains('termState')) db.createObjectStore('termState', { keyPath: 'term_id' });
             if (!db.objectStoreNames.contains('history')) db.createObjectStore('history', { keyPath: 'id', autoIncrement: true });
+            if (!db.objectStoreNames.contains('questionNotes')) db.createObjectStore('questionNotes', { keyPath: 'question_id' });
           };
           req.onsuccess = (e) => { this.db = e.target.result; resolve(); };
           req.onerror = (e) => reject(e.target.error);
@@ -385,6 +397,36 @@
         });
       }
 
+      async getQuestionNote(questionId) {
+        return new Promise((resolve, reject) => {
+          const tx = this.db.transaction(['questionNotes'], 'readonly');
+          const req = tx.objectStore('questionNotes').get(String(questionId));
+          req.onsuccess = () => resolve(req.result ? req.result.note : '');
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      async saveQuestionNote(questionId, note) {
+        return this.runTransaction(['questionNotes'], 'readwrite', (tx) => {
+          tx.objectStore('questionNotes').put({ question_id: String(questionId), note, updated_at: new Date().toISOString() });
+        });
+      }
+
+      async deleteQuestionNote(questionId) {
+        return this.runTransaction(['questionNotes'], 'readwrite', (tx) => {
+          tx.objectStore('questionNotes').delete(String(questionId));
+        });
+      }
+
+      async getQuestionNotes() {
+        return new Promise((resolve, reject) => {
+          const tx = this.db.transaction(['questionNotes'], 'readonly');
+          const req = tx.objectStore('questionNotes').getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
       async addHistory(record) {
         return this.runTransaction(['history'], 'readwrite', (tx) => {
           tx.objectStore('history').add(record);
@@ -400,11 +442,13 @@
         });
       }
 
-      async restoreAllData(dataset, termStates, historyArray) {
-        return this.runTransaction(['dataset', 'termState', 'history'], 'readwrite', (tx) => {
+      async restoreAllData(dataset, termStates, historyArray, questionNotes) {
+        // 新形式バックアップにメモがある場合だけ置換。旧形式では既存メモを保持。
+        return this.runTransaction(['dataset', 'termState', 'history', 'questionNotes'], 'readwrite', (tx) => {
           const dsStore = tx.objectStore('dataset');
           const tsStore = tx.objectStore('termState');
           const hStore = tx.objectStore('history');
+          const qnStore = tx.objectStore('questionNotes');
 
           dsStore.put({ id: 'current', data: dataset });
           
@@ -419,6 +463,12 @@
               const item = { ...h };
               delete item.id;
               hStore.add(item);
+            }
+          }
+          if (Array.isArray(questionNotes)) {
+            qnStore.clear();
+            for (const item of questionNotes) {
+              qnStore.put({ question_id: String(item.question_id), note: item.note, updated_at: item.updated_at || new Date().toISOString() });
             }
           }
         });
@@ -891,7 +941,7 @@
         this.renderQuestion();
       }
 
-      renderQuestion() {
+      async renderQuestion() {
         const item = this.quizList[this.quizIndex];
         if (!item) return;
         const total = this.quizList.length;
@@ -977,9 +1027,60 @@
           document.getElementById('result-judge').style.color = savedResult.isCorrect ? 'var(--success)' : 'var(--danger)';
           setText('result-correct-text', correctObj ? correctObj.text : '');
           setText('result-explanation', item.question.explanation || '解説なし');
+          const noteInput = document.getElementById('question-note-input');
+          const noteStatus = document.getElementById('question-note-status');
+          const noteDelete = document.getElementById('question-note-delete-btn');
+          noteInput.value = '';
+          noteStatus.textContent = '読み込み中';
+          noteDelete.disabled = true;
+          try {
+            const note = await this.db.getQuestionNote(item.question.id);
+            if (this.quizList[this.quizIndex] === item && this.quizResults[this.quizIndex]) {
+              noteInput.value = note;
+              noteStatus.textContent = note ? '保存済み' : '未登録';
+              noteDelete.disabled = !note;
+            }
+          } catch (err) {
+            console.error('Failed to load question note:', err);
+            noteStatus.textContent = 'メモを読み込めませんでした。';
+          }
           document.getElementById('next-quiz-toggle').checked = this.quizTermStateDraft[item.term.id] !== false;
         }
         document.getElementById('result-previous-btn').style.display = this.quizIndex > 0 ? 'block' : 'none';
+      }
+
+      async saveCurrentQuestionNote() {
+        const item = this.quizList[this.quizIndex];
+        if (!item || !this.quizResults[this.quizIndex]) return;
+        const questionId = String(item.question.id || '');
+        const input = document.getElementById('question-note-input');
+        const status = document.getElementById('question-note-status');
+        if (!questionId) { status.textContent = '問題IDがないため保存できません。'; return; }
+        const note = input.value.trim();
+        if (!note) { status.textContent = 'メモが空です。削除する場合は「メモを削除」を押してください。'; return; }
+        try {
+          await this.db.saveQuestionNote(questionId, note);
+          status.textContent = '保存しました';
+          document.getElementById('question-note-delete-btn').disabled = false;
+        } catch (err) {
+          console.error('Failed to save question note:', err);
+          status.textContent = '保存に失敗しました。';
+        }
+      }
+
+      async deleteCurrentQuestionNote() {
+        const item = this.quizList[this.quizIndex];
+        if (!item || !this.quizResults[this.quizIndex]) return;
+        if (!confirm('この問題のメモを削除しますか？')) return;
+        try {
+          await this.db.deleteQuestionNote(String(item.question.id || ''));
+          document.getElementById('question-note-input').value = '';
+          document.getElementById('question-note-status').textContent = '削除しました';
+          document.getElementById('question-note-delete-btn').disabled = true;
+        } catch (err) {
+          console.error('Failed to delete question note:', err);
+          document.getElementById('question-note-status').textContent = '削除に失敗しました。';
+        }
       }
 
       showChoiceExplanation(choice, label, display) {
@@ -1241,13 +1342,15 @@
       async exportBackup() {
         try {
           const history = await this.db.getHistory();
+          const questionNotes = await this.db.getQuestionNotes();
           const backupData = {
             type: 'app_backup',
             version: 1,
             exported_at: new Date().toISOString(),
             dataset: this.dataset,
             termStates: this.termStates,
-            history: history
+            history: history,
+            questionNotes: questionNotes
           };
 
           const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
@@ -1335,11 +1438,27 @@
               }
             }
 
-            if (!confirm('既存のデータがバックアップデータで完全上書きされます。よろしいですか？')) {
+            if (data.questionNotes !== undefined) {
+              if (!Array.isArray(data.questionNotes)) {
+                alert('バックアップ内の問題メモ(questionNotes)が配列ではありません。');
+                return;
+              }
+              const noteIds = new Set();
+              for (let i = 0; i < data.questionNotes.length; i++) {
+                const item = data.questionNotes[i];
+                if (!item || typeof item !== 'object' || typeof item.question_id !== 'string' || !item.question_id.trim() || typeof item.note !== 'string' || noteIds.has(item.question_id)) {
+                  alert(`問題メモ[${i}] の形式または問題IDが不正です。`);
+                  return;
+                }
+                noteIds.add(item.question_id);
+              }
+            }
+
+            if (!confirm('既存の教材・学習状態・学習履歴をバックアップデータで上書きします。問題メモは新形式バックアップに含まれる場合のみ置き換えます。よろしいですか？')) {
               return;
             }
 
-            await this.db.restoreAllData(data.dataset, data.termStates, data.history);
+            await this.db.restoreAllData(data.dataset, data.termStates, data.history, data.questionNotes);
             
             this.dataset = data.dataset;
             this.termStates = data.termStates;
