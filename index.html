@@ -1345,7 +1345,7 @@
           const questionNotes = await this.db.getQuestionNotes();
           const backupData = {
             type: 'app_backup',
-            version: 1,
+            version: 2,
             exported_at: new Date().toISOString(),
             dataset: this.dataset,
             termStates: this.termStates,
